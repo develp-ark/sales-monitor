@@ -1794,6 +1794,8 @@ async function handleFiles(files){
   var step=0;
   /* 시트 동기화에 넘길 브랜드별 날짜 범위. 범위를 모르면 null 로 두어 전체 동기화시킨다. */
   var syncBrands={};
+  var totalBrandKept=0;      // 파일 이름에 브랜드가 없어 CSV 칸을 따를 뻔한 줄을 쓰던 브랜드로 되돌린 수
+  var brandKeptKinds={};
   function noteSyncBrands(acc,d){
     var bd=d.brandDates||null;
     var list=(d.brands&&d.brands.length)?d.brands:(d.fileBrand?[d.fileBrand]:[]);
@@ -1805,6 +1807,11 @@ async function handleFiles(files){
       if(r.from<acc[b].from) acc[b].from=r.from;
       if(r.to>acc[b].to) acc[b].to=r.to;
     }
+  }
+  function noteBrandKept(d){
+    totalBrandKept+=(d.brandKept||0);
+    if(!d.brandKept||!d.brandKeptSample) return;
+    for(var i=0;i<d.brandKeptSample.length;i++) brandKeptKinds[d.brandKeptSample[i]]=true;
   }
 
   for(var i=0;i<salesFiles.length;i++){
@@ -1826,6 +1833,7 @@ async function handleFiles(files){
           var r=await fetch(url,{method:'POST',body:fd});
           var d=await r.json();
           totalRows+=(d.rows||0);
+          noteBrandKept(d);
           if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
           else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
         }catch(e){
@@ -1843,6 +1851,7 @@ async function handleFiles(files){
         var r=await fetch(url,{method:'POST',body:fd});
         var d=await r.json();
         totalRows+=(d.rows||0);
+        noteBrandKept(d);
         if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
         else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
       }catch(e){
@@ -2068,6 +2077,12 @@ async function handleFiles(files){
   if(deprecatedNewCsv.length){
     if(msg.length>6) msg+=' · ';
     msg+='구식 «신규지정» 헤더 파일 '+deprecatedNewCsv.length+'개 건너뜀(브랜드·SKU ID·SKU 명·비고 양식 사용)';
+  }
+  if(totalBrandKept){
+    var kinds=Object.keys(brandKeptKinds);
+    msg+=' · 파일 이름에 브랜드가 없어 CSV 「브랜드」 칸이 쓰일 뻔한 '+totalBrandKept.toLocaleString('ko-KR')+'행을 쓰던 브랜드로 되돌렸습니다'
+       +(kinds.length?' ('+kinds.join(', ')+(kinds.length>=5?' …':'')+')':'')
+       +'. 파일 이름에 브랜드를 넣으면 안 겪습니다.';
   }
   if(uploadErrors.length){
     msg+=' · [실패] 파일 처리 오류 '+uploadErrors.length+'건: '+uploadErrors.join(' / ');

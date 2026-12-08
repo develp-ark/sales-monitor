@@ -1808,6 +1808,11 @@ async function handleFiles(files){
       if(r.to>acc[b].to) acc[b].to=r.to;
     }
   }
+  /* 큰 파일은 800행씩 쪼개 올리므로 같은 까닭이 여러 번 돌아온다 — 한 번만 적는다 */
+  function noteUploadError(list, fileName, text){
+    var line=fileName+': '+text;
+    if(list.indexOf(line)===-1) list.push(line);
+  }
   function noteBrandKept(d){
     totalBrandKept+=(d.brandKept||0);
     if(!d.brandKept||!d.brandKeptSample) return;
@@ -1832,10 +1837,13 @@ async function handleFiles(files){
           var url='/api/upload';
           var r=await fetch(url,{method:'POST',body:fd});
           var d=await r.json();
-          totalRows+=(d.rows||0);
-          noteBrandKept(d);
-          if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
-          else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
+          if(!r.ok||d.error){ noteUploadError(uploadErrors, f.name, d.error||('HTTP '+r.status)); }
+          else{
+            totalRows+=(d.rows||0);
+            noteBrandKept(d);
+            if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
+            else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
+          }
         }catch(e){
           uploadErrors.push(f.name+' 청크'+(c+1)+': '+e.message);
         }
@@ -1850,10 +1858,13 @@ async function handleFiles(files){
         var url='/api/upload';
         var r=await fetch(url,{method:'POST',body:fd});
         var d=await r.json();
-        totalRows+=(d.rows||0);
-        noteBrandKept(d);
-        if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
-        else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
+        if(!r.ok||d.error){ noteUploadError(uploadErrors, f.name, d.error||('HTTP '+r.status)); }
+        else{
+          totalRows+=(d.rows||0);
+          noteBrandKept(d);
+          if((d.brands&&d.brands.length)||d.fileBrand){ noteSyncBrands(syncBrands,d); }
+          else if(d.rows){ uploadErrors.push(f.name+': 브랜드를 판별하지 못해 시트 동기화에서 제외됨'); }
+        }
       }catch(e){
         uploadErrors.push(f.name+': '+e.message);
       }
